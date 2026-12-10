@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "triton-halo"
+version = "0.1.0"
+description = "Image-processing and convolution kernels on Triton's programmer-visible shared-memory tiles"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["torch>=2.4", "triton"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+bench = ["matplotlib"]
+
+[tool.setuptools]
+packages = ["triton_halo"]
