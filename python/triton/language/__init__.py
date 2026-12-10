@@ -4,6 +4,7 @@
 from . import math
 from . import extra
 from . import fpsan
+from . import halo
 from .standard import (
     all,
     any,
@@ -153,6 +154,7 @@ __all__ = [
     "load_tensor_descriptor",
     "store_tensor_descriptor",
     "make_tensor_descriptor",
+    "halo",
     "tensor_descriptor",
     "abs",
     "add",

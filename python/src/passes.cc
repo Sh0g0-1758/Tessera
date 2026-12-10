@@ -12,6 +12,7 @@
 #include "triton/Conversion/TritonGPUToLLVM/Passes.h"
 #include "triton/Conversion/TritonToTritonGPU/Passes.h"
 #include "triton/Dialect/Gluon/Transforms/Passes.h"
+#include "triton/Dialect/Halo/Transforms/Passes.h"
 #include "triton/Dialect/Triton/Transforms/Passes.h"
 #include "triton/Dialect/TritonGPU/Transforms/Passes.h"
 #include "triton/Dialect/TritonInstrument/Transforms/Passes.h"
@@ -178,6 +179,15 @@ void init_gluon_passes(py::module_ &m) {
 
 } // namespace
 
+void init_halo_passes(py::module_ &m) {
+  using namespace mlir;
+  namespace halo = mlir::triton::halo;
+  ADD_PASS_WRAPPER_0("add_assign_vector_width",
+                     halo::createHaloAssignVectorWidth);
+  ADD_PASS_WRAPPER_0("add_fold_window_layouts",
+                     halo::createHaloFoldWindowLayouts);
+}
+
 void init_triton_passes(py::module_ &m) {
   auto common_m = m.def_submodule("common");
   init_triton_passes_common(common_m);
@@ -191,6 +201,8 @@ void init_triton_passes(py::module_ &m) {
   init_triton_passes_llvmir(llvmir_m);
   auto gluon_m = m.def_submodule("gluon");
   init_gluon_passes(gluon_m);
+  auto halo_m = m.def_submodule("halo");
+  init_halo_passes(halo_m);
   auto plugin_m = m.def_submodule("plugin");
   init_plugin_passes(plugin_m);
 }

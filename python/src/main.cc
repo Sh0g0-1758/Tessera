@@ -47,6 +47,7 @@ void init_triton_interpreter(nanobind::module_ &m);
 void init_triton_passes(nanobind::module_ &m);
 void init_triton_stacktrace_hook(nanobind::module_ &m);
 void init_gluon_ir(nanobind::module_ &m);
+void init_triton_halo(nanobind::module_ &&m);
 void init_gsan_testing(nanobind::module_ &m);
 void init_gsan_profile(nanobind::module_ &m);
 void init_linear_layout(nanobind::module_ &m);
@@ -60,6 +61,7 @@ NB_MODULE(libtriton, m) {
   init_native_specialize(m);
   auto ir_m = m.def_submodule("ir");
   init_triton_ir(ir_m);
+  init_triton_halo(ir_m.def_submodule("halo"));
   auto passes_m = m.def_submodule("passes");
   init_triton_passes(passes_m);
   auto interpreter_m = m.def_submodule("interpreter");

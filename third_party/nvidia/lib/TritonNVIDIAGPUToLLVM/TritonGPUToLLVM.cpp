@@ -22,6 +22,7 @@
 #include "triton/Conversion/TritonGPUToLLVM/PatternTritonGPUOpToLLVM.h"
 #include "triton/Conversion/TritonGPUToLLVM/TypeConverter.h"
 #include "triton/Conversion/TritonGPUToLLVM/Utility.h"
+#include "triton/Dialect/Halo/IR/Dialect.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 #include "triton/Dialect/TritonGPU/IR/Dialect.h"
 #include "triton/Dialect/TritonInstrument/IR/Dialect.h"
@@ -65,7 +66,7 @@ public:
     addIllegalDialect<triton::TritonDialect, triton::gpu::TritonGPUDialect,
                       triton::nvidia_gpu::TritonNvidiaGPUDialect,
                       triton::instrument::TritonInstrumentDialect,
-                      mlir::gpu::GPUDialect>();
+                      triton::halo::HaloDialect, mlir::gpu::GPUDialect>();
 
     // Warp specialization and warp ID are lowered by subsequent passes.
     addLegalOp<triton::gpu::WarpIdOp, triton::gpu::WarpSpecializeOp,
@@ -235,6 +236,8 @@ void ConvertTritonGPUToLLVM::populateConversionPatterns(
   populateLoadStoreOpToLLVMPatterns(typeConverter, targetInfo,
                                     computeCapability, patterns,
                                     axisInfoAnalysis, benefit);
+  mlir::triton::NVIDIA::populateHaloOpToLLVMPatterns(
+      typeConverter, targetInfo, computeCapability, patterns, benefit);
   mlir::triton::populateReduceOpToLLVMPatterns(typeConverter, patterns,
                                                targetInfo, benefit);
   mlir::triton::populateScanOpToLLVMPatterns(typeConverter, patterns,

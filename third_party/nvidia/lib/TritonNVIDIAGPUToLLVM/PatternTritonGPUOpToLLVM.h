@@ -59,6 +59,12 @@ void populateLoadStoreOpToLLVMPatterns(LLVMTypeConverter &typeConverter,
                                        ModuleAxisInfoAnalysis &axisInfoAnalysis,
                                        PatternBenefit benefit);
 
+void populateHaloOpToLLVMPatterns(LLVMTypeConverter &typeConverter,
+                                  const TargetInfo &targetInfo,
+                                  int computeCapability,
+                                  RewritePatternSet &patterns,
+                                  PatternBenefit benefit);
+
 void populateTMAToLLVMPatterns(LLVMTypeConverter &typeConverter,
                                const TargetInfo &targetInfo,
                                ModuleAxisInfoAnalysis &axisInfo,

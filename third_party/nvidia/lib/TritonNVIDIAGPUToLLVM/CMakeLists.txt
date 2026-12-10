@@ -12,6 +12,7 @@ add_triton_library(TritonNVIDIAGPUToLLVM
     Membar.cpp
     TritonGPUToLLVM.cpp
     TMAToLLVM.cpp
+    HaloOpToLLVM.cpp
     SPMDOpToLLVM.cpp
     TensorMemoryToLLVM.cpp
     ClusterOpsToLLVM.cpp
@@ -27,6 +28,7 @@ add_triton_library(TritonNVIDIAGPUToLLVM
 
     LINK_LIBS PUBLIC
     GluonTransforms
+    HaloIR
     TritonAnalysis
     TritonGPUToLLVM
     TritonInstrumentIR

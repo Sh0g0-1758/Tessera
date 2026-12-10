@@ -37,6 +37,7 @@
 #include "mlir/Transforms/LocationSnapshot.h"
 
 #include "triton/Dialect/Gluon/IR/Dialect.h"
+#include "triton/Dialect/Halo/IR/Dialect.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 #include "triton/Dialect/Triton/IR/Types.h"
 #include "triton/Dialect/Triton/IR/Utility.h"
@@ -402,13 +403,13 @@ void init_triton_ir(py::module_ &m) {
       plugin.registerDialects(registry);
     }
 
-    registry.insert<TritonDialect, ::mlir::triton::gpu::TritonGPUDialect,
-                    ::mlir::triton::instrument::TritonInstrumentDialect,
-                    ::mlir::triton::nvidia_gpu::TritonNvidiaGPUDialect,
-                    math::MathDialect, arith::ArithDialect, scf::SCFDialect,
-                    ::mlir::gpu::GPUDialect, cf::ControlFlowDialect,
-                    LLVM::LLVMDialect, mlir::ub::UBDialect,
-                    mlir::triton::gluon::GluonDialect>();
+    registry.insert<
+        TritonDialect, ::mlir::triton::gpu::TritonGPUDialect,
+        ::mlir::triton::instrument::TritonInstrumentDialect,
+        ::mlir::triton::nvidia_gpu::TritonNvidiaGPUDialect, math::MathDialect,
+        arith::ArithDialect, scf::SCFDialect, ::mlir::gpu::GPUDialect,
+        cf::ControlFlowDialect, LLVM::LLVMDialect, mlir::ub::UBDialect,
+        mlir::triton::gluon::GluonDialect, mlir::triton::halo::HaloDialect>();
     mlir::LLVM::registerInlinerInterface(registry);
     registerBuiltinDialectTranslation(registry);
     registerLLVMDialectTranslation(registry);

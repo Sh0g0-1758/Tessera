@@ -316,6 +316,8 @@ class CUDABackend(BaseBackend):
         passes.ttir.add_convert_to_ttgpuir(pm, f"cuda:{capability}", opt.num_warps, 32, opt.num_ctas)
         if opt.clc:
             nvidia.passes.ttnvgpuir.add_to_clc(pm)
+        # Pick the copy width of each tile load.
+        passes.halo.add_assign_vector_width(pm)
         # optimize TTGIR
         passes.ttgpuir.add_coalesce(pm)
         passes.ttgpuir.add_f32_dot_tc(pm, emuTF32)
@@ -327,6 +329,8 @@ class CUDABackend(BaseBackend):
         passes.ttgpuir.add_accelerate_matmul(pm)
         nvidia.passes.ttnvgpuir.add_check_matmul_two_cta(pm)
         passes.ttgpuir.add_remove_layout_conversions(pm)
+        # Windows read straight into whatever layout their users need.
+        passes.halo.add_fold_window_layouts(pm)
         passes.ttgpuir.add_optimize_dot_operands(pm, capability >= 80)
         nvidia.passes.ttnvgpuir.add_optimize_descriptor_encoding(pm)
         passes.ttir.add_loop_aware_cse(pm)
@@ -371,6 +375,7 @@ class CUDABackend(BaseBackend):
         if capability // 10 >= 10:
             nvidia.passes.ttnvgpuir.add_lower_clc(pm)
         passes.ttgpuir.add_remove_layout_conversions(pm)
+        passes.halo.add_fold_window_layouts(pm)
         nvidia.passes.ttnvgpuir.add_interleave_tmem(pm)
         passes.ttgpuir.add_reduce_data_duplication(pm)
         passes.ttgpuir.add_reorder_instructions(pm)
