@@ -1,4 +1,4 @@
-"""The source-level hints: tl.use_smem / tl.load_smem (with strict=True)."""
+"""The source-level hints: tl.use_smem / tl.load_smem (with strict=True) and tl.fixed_order."""
 
 import random
 
@@ -69,3 +69,73 @@ def test_load_smem_strict_rejects_dynamic_offset(capfd):
     # The diagnostic, with the source location of the read, goes to stderr like every MLIR error.
     assert "load_smem(strict=True) cannot be a subview: offset 0 is not a compile-time constant" in capfd.readouterr(
     ).err
+
+
+@triton.jit
+def _reduce_kernel(x_ptr, s_ptr, m_ptr, a_ptr, N: tl.constexpr, BM: tl.constexpr, FIXED: tl.constexpr):
+    r = tl.program_id(0) * BM + tl.arange(0, BM)
+    x = tl.load(x_ptr + r[:, None] * N + tl.arange(0, N)[None, :])
+    if FIXED:
+        tl.fixed_order()
+    s = tl.sum(x, axis=1)
+    m = tl.max(x, axis=1)
+    a = tl.argmax(x, axis=1)
+    if FIXED:
+        tl.default_order()
+    tl.store(s_ptr + r, s)
+    tl.store(m_ptr + r, m)
+    tl.store(a_ptr + r, a)
+
+
+def _reduce_all_configs(x, fixed):
+    M, N = x.shape
+    outs = []
+    for BM in (1, 2, 4):
+        for nw in (1, 2, 4, 8, 16):
+            s, m = torch.empty(M, device="cuda"), torch.empty(M, device="cuda")
+            a = torch.empty(M, device="cuda", dtype=torch.int32)
+            _reduce_kernel[(M // BM, )](x, s, m, a, N, BM, fixed, num_warps=nw)
+            outs.append((s, m, a))
+    return outs
+
+
+def test_fixed_order_is_bitwise_reproducible():
+    torch.manual_seed(0)
+    # Values over eight orders of magnitude make the sum sensitive to its order.
+    x = (torch.randn(64, 2048, device="cuda") * torch.logspace(-4, 4, 2048, device="cuda")).contiguous()
+    outs = _reduce_all_configs(x, fixed=True)
+    s0, m0, a0 = outs[0]
+    for s, m, a in outs[1:]:
+        assert torch.equal(s.view(torch.int32), s0.view(torch.int32))
+        assert torch.equal(m, m0) and torch.equal(a, a0)
+    torch.testing.assert_close(s0.double(), x.double().sum(1), atol=0.05, rtol=1e-6)
+    assert torch.equal(m0, x.amax(1)) and torch.equal(a0.long(), x.argmax(1))
+    # Without the hint the sums depend on the configuration: the reason the hint exists.
+    stock = {tuple(s.view(torch.int32).tolist()) for s, _, _ in _reduce_all_configs(x, fixed=False)}
+    assert len(stock) > 1
+
+
+@triton.jit
+def _helper_sum(x):
+    return tl.sum(x, axis=0)
+
+
+@triton.jit
+def _region_reaches_callees(x_ptr, y_ptr, N: tl.constexpr, FIXED: tl.constexpr):
+    x = tl.load(x_ptr + tl.arange(0, N))
+    if FIXED:
+        tl.fixed_order()
+        s = _helper_sum(x)
+        tl.default_order()
+    else:
+        s = _helper_sum(x)
+    tl.store(y_ptr + tl.program_id(0), s + _helper_sum(x) * 0)  # the same helper outside the region stays as it was
+
+
+def test_fixed_order_reaches_called_functions():
+    x = torch.randn(1024, device="cuda")
+    y = torch.empty(1, device="cuda")
+    k = _region_reaches_callees.warmup(x, y, 1024, True, grid=(1, ))
+    assert k.asm["ttir"].count("tt.reshape") == 9  # log2(1024) - 1 pairwise steps, in the region's call only
+    _region_reaches_callees[(1, )](x, y, 1024, True)
+    torch.testing.assert_close(y[0].double(), x.double().sum(), atol=1e-4, rtol=1e-5)

@@ -16,6 +16,10 @@ namespace mlir::triton::halo {
 /// shared-memory region. `halo-materialize-smem` keeps such values in a tile.
 constexpr llvm::StringLiteral kSmemAttrName = "halo.smem";
 
+/// Discardable attribute that `tl.fixed_order()` puts on reductions issued in
+/// its region. `halo-fixed-order-reduce` gives them a canonical order.
+constexpr llvm::StringLiteral kFixedOrderAttrName = "halo.fixed_order";
+
 /// Bytes every tile buffer reserves past its footprint, so that aligned vector
 /// reads of a shifted window may run past the end of the last row.
 constexpr int64_t kTileSlackBytes = 64;

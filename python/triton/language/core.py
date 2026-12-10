@@ -2570,6 +2570,26 @@ def default_smem(_semantic=None):
 
 
 @builtin
+def fixed_order(_semantic=None):
+    """Begin a fixed-order region.
+
+    Reductions issued until the matching :func:`default_order` (``tl.sum``,
+    ``tl.max``, ``tl.min``, ``tl.argmax``, ``tl.reduce`` with a commutative
+    combine function) combine their elements in a canonical pairwise tree over
+    the logical indices. Their results are then bitwise identical for every
+    ``num_warps``, block size and layout, so autotuning cannot change the
+    numerics. It costs some extra data movement per reduction.
+    """
+    _semantic._fixed_order_region = True
+
+
+@builtin
+def default_order(_semantic=None):
+    """End a fixed-order region started by :func:`fixed_order`."""
+    _semantic._fixed_order_region = False
+
+
+@builtin
 def load_smem(src, offsets, shape, strict=False, _semantic=None) -> tensor:
     """Read the sub-tile ``src[offsets : offsets + shape]`` through shared memory.
 

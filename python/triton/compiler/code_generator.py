@@ -1429,6 +1429,11 @@ class CodeGenerator(ast.NodeVisitor):
         caller_context = caller_context or self.caller_context
         arg_types = [arg.type for arg in args]
         fn_name = mangle_fn(get_full_name(fn), arg_types, caller_context)
+        # A call inside a tl.use_smem() or tl.fixed_order() region compiles the callee with the region active, as a
+        # separate specialization: tl.sum, for one, is a @jit function, and the region must reach the reduction in it.
+        regions = {flag: getattr(self.semantic, flag, False) for flag in ("_smem_region", "_fixed_order_region")}
+        if any(regions.values()):
+            fn_name += "__" + "_".join(flag.strip("_") for flag, on in regions.items() if on)
         # generate function def if necessary
         if not self.module.has_function(fn_name):
             # If the callee is not set, we use the same debug setting as the caller
@@ -1439,6 +1444,9 @@ class CodeGenerator(ast.NodeVisitor):
                                       begin_col=fn.def_file_col_number, options=self.builder.options,
                                       codegen_fns=self.builder.codegen_fns, module_map=self.builder.module_map,
                                       caller_context=caller_context, is_gluon=self.is_gluon)
+            for flag, on in regions.items():
+                if on:
+                    setattr(generator.semantic, flag, True)
             try:
                 generator.visit(fn.parse())
             except Exception as e:

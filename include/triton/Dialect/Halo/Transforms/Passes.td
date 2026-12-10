@@ -58,4 +58,20 @@ def HaloFoldWindowLayouts : Pass<"halo-fold-window-layouts", "mlir::ModuleOp"> {
   ];
 }
 
+def HaloFixedOrderReduce : Pass<"halo-fixed-order-reduce", "mlir::ModuleOp"> {
+  let summary = "give reductions in a tl.fixed_order() region a canonical "
+                "combination order";
+
+  let description = [{
+    Rewrites each `tt.reduce` carrying `halo.fixed_order` over an axis of size
+    N into log2(N) steps that reshape the axis to [N/2, 2] and reduce the size-2
+    axis. Element 2i is combined with element 2i + 1 only, so the order is a
+    function of the logical indices and not of the layout: results are bitwise
+    identical for every num_warps, block size and layout. The combine region
+    must be commutative.
+  }];
+
+  let dependentDialects = ["mlir::triton::TritonDialect"];
+}
+
 #endif // HALO_PASSES

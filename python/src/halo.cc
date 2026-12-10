@@ -156,4 +156,8 @@ void init_triton_halo(py::module_ &&m) {
     if (Operation *def = value.getDefiningOp())
       def->setAttr(halo::kSmemAttrName, UnitAttr::get(self.getContext()));
   });
+
+  m.def("mark_fixed_order", [](TritonOpBuilder &self, Operation *op) {
+    op->setAttr(halo::kFixedOrderAttrName, UnitAttr::get(self.getContext()));
+  });
 }

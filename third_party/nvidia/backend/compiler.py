@@ -301,6 +301,8 @@ class CUDABackend(BaseBackend):
         passes.common.add_cse(pm)
         passes.common.add_symbol_dce(pm)
         passes.ttir.add_loop_unroll(pm)
+        # Reductions in a tl.fixed_order() region get a layout-independent order.
+        passes.halo.add_fixed_order_reduce(pm)
         pm.run(mod, 'make_ttir')
         return mod
 

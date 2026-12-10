@@ -187,6 +187,8 @@ void init_halo_passes(py::module_ &m) {
                      halo::createHaloAssignVectorWidth);
   ADD_PASS_WRAPPER_0("add_fold_window_layouts",
                      halo::createHaloFoldWindowLayouts);
+  ADD_PASS_WRAPPER_0("add_fixed_order_reduce",
+                     halo::createHaloFixedOrderReduce);
 }
 
 void init_triton_passes(py::module_ &m) {

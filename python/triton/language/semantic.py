@@ -1838,6 +1838,8 @@ class TritonSemantic(Generic[TensorTy]):
         assert all(t.type.shape == shape for t in inputs), "all reduction inputs must have the same shape"
 
         reduce_op = self.builder.create_reduce([t.handle for t in inputs], axis)
+        if getattr(self, "_fixed_order_region", False):
+            ir.halo.mark_fixed_order(self.builder, reduce_op.get_operation())
         region_builder_fn(reduce_op)
         assert reduce_op.verify()
 
