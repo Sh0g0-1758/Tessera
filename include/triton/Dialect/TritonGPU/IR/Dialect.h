@@ -349,7 +349,8 @@ int64_t getAllocationElems(Attribute layout, ArrayRef<int64_t> shape,
 unsigned getNumCTAs(Attribute layout);
 
 // Whether shared-memory addresses of `ty` are an affine function of its logical
-// coordinates: an unswizzled single-CTA layout. A subview of such a buffer may
+// coordinates: an unswizzled single-CTA layout, or a row-major one padded after
+// every row (which avoids bank conflicts). A subview of such a buffer may
 // start at any offset, since its origin and the coordinates inside it combine
 // by addition. Swizzled layouts combine them by XOR, which is only exact when
 // the origin is aligned to the view's shape. The verifier accepts unaligned

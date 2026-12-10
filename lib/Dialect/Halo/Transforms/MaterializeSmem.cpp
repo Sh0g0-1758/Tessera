@@ -115,10 +115,22 @@ private:
     for (unsigned d = 0; d < rank; ++d)
       order.push_back(rank - 1 - d);
     // Unswizzled, so subviews may start at any offset (see
-    // ttg::isAffineSharedLayout).
-    auto enc = ttg::SwizzledSharedEncodingAttr::get(
-        ctx, /*vec=*/1, /*perPhase=*/1, /*maxPhase=*/1, order,
-        ttg::getCGALayout(tensorTy.getEncoding()));
+    // ttg::isAffineSharedLayout). A 2-D or larger tensor is padded by 16 bytes
+    // after each row, so that reading a column of rows, as a tl.dot operand
+    // does, spreads over the banks instead of hitting one.
+    auto cga = ttg::getCGALayout(tensorTy.getEncoding());
+    Attribute enc;
+    unsigned elemBytes =
+        std::max<unsigned>(1, tensorTy.getElementTypeBitWidth() / 8);
+    if (rank >= 2 && tensorTy.getShape().back() * elemBytes >= 64)
+      enc = ttg::PaddedSharedEncodingAttr::get(
+          ctx,
+          {{static_cast<unsigned>(tensorTy.getShape().back()),
+            std::max(1u, 16 / elemBytes)}},
+          order, tensorTy.getShape(), cga);
+    else
+      enc = ttg::SwizzledSharedEncodingAttr::get(ctx, /*vec=*/1, /*perPhase=*/1,
+                                                 /*maxPhase=*/1, order, cga);
     auto memTy = ttg::MemDescType::get(
         tensorTy.getShape(), tensorTy.getElementType(), enc,
         ttg::SharedMemorySpaceAttr::get(ctx), /*mutableMemory=*/false);

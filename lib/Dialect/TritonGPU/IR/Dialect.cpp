@@ -567,8 +567,25 @@ unsigned getNumCTAs(Attribute layout) {
 }
 
 bool isAffineSharedLayout(MemDescType ty) {
-  auto enc = dyn_cast<SwizzledSharedEncodingAttr>(ty.getEncoding());
-  return enc && enc.getMaxPhase() == 1 && getNumCTAs(enc) == 1;
+  Attribute enc = ty.getEncoding();
+  if (auto swizzled = dyn_cast<SwizzledSharedEncodingAttr>(enc))
+    return swizzled.getMaxPhase() == 1 && getNumCTAs(swizzled) == 1;
+  // Row-major with padding after every row: an in-bounds subview never crosses
+  // a row, so padding its origin and its coordinates separately and adding the
+  // results is exact.
+  auto padded = dyn_cast<PaddedSharedEncodingAttr>(enc);
+  ArrayRef<int64_t> allocShape = ty.getAllocShape();
+  if (!padded || padded.getIntervals().size() != 1 || getNumCTAs(padded) != 1 ||
+      allocShape.size() != static_cast<size_t>(ty.getRank()) ||
+      padded.getIntervals()[0] != allocShape.back())
+    return false;
+  SmallVector<unsigned> order;
+  for (int d = ty.getRank() - 1; d >= 0; --d)
+    order.push_back(d);
+  auto rowMajor = PaddedSharedEncodingAttr::get(
+      ty.getContext(), {{padded.getIntervals()[0], padded.getPaddings()[0]}},
+      order, allocShape, getCGALayout(padded));
+  return padded == rowMajor;
 }
 
 static SmallVector<unsigned> orderPerDimImpl(const LinearLayout &ll,

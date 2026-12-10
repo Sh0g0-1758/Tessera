@@ -42,10 +42,11 @@ module attributes {"ttg.num-ctas" = 1 : i32, "ttg.num-warps" = 4 : i32, ttg.targ
 
 // -----
 
-// The paper's subviews split one dimension; these split two, so 2-D stencils use the same hints.
+// The paper's subviews split one dimension; these split two, so 2-D stencils use the same hints. Rows of 2-D tiles are
+// padded by 16 bytes, which keeps addresses affine and spreads a column of rows over the banks.
 #blocked = #ttg.blocked<{sizePerThread = [1, 4], threadsPerWarp = [4, 8], warpsPerCTA = [4, 1], order = [1, 0]}>
 module attributes {"ttg.num-ctas" = 1 : i32, "ttg.num-warps" = 4 : i32, ttg.target = "cuda:80", "ttg.threads-per-warp" = 32 : i32} {
-  // CHECK: #[[$SHARED2:.*]] = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [1, 0]}>
+  // CHECK: #[[$SHARED2:.*]] = #ttg.padded_shared<[64:+4] {order = [1, 0], shape = [32, 64]}>
   // CHECK-LABEL: @load_smem_2d
   tt.func @load_smem_2d(%p: tensor<32x64x!tt.ptr<f32>, #blocked>) -> tensor<16x32xf32, #blocked> {
     %c1 = arith.constant 1 : i32
