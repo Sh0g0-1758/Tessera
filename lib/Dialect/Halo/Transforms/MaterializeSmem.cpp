@@ -29,6 +29,8 @@
 #include "mlir/IR/Matchers.h"
 #include "llvm/ADT/DenseMap.h"
 
+#include <string>
+
 namespace ttg = mlir::triton::gpu;
 
 namespace mlir::triton::halo {
@@ -46,21 +48,36 @@ SmallVector<int64_t> rowMajorPitches(ArrayRef<int64_t> shape) {
 }
 
 // The offsets of `read` if they are all compile-time constants that keep the
-// read inside its source tensor.
-std::optional<SmallVector<int32_t>> subviewOffsets(LoadSmemOp read) {
+// read inside its source tensor; otherwise sets `why`.
+std::optional<SmallVector<int32_t>> subviewOffsets(LoadSmemOp read,
+                                                   std::string &why) {
   auto srcShape = cast<RankedTensorType>(read.getSrc().getType()).getShape();
   auto resShape = cast<RankedTensorType>(read.getType()).getShape();
   SmallVector<int32_t> offsets;
   for (auto [i, off] : llvm::enumerate(read.getOffsets())) {
     APInt value;
-    if (!matchPattern(off, m_ConstantInt(&value)))
+    if (!matchPattern(off, m_ConstantInt(&value))) {
+      why = "offset " + std::to_string(i) + " is not a compile-time constant";
       return std::nullopt;
+    }
     int64_t c = value.getSExtValue();
-    if (c < 0 || c + resShape[i] > srcShape[i])
+    if (c < 0 || c + resShape[i] > srcShape[i]) {
+      why = "offset " + std::to_string(i) + " = " + std::to_string(c) +
+            " reads [" + std::to_string(c) + ", " +
+            std::to_string(c + resShape[i]) + ") of a dimension of size " +
+            std::to_string(srcShape[i]);
       return std::nullopt;
+    }
     offsets.push_back(static_cast<int32_t>(c));
   }
   return offsets;
+}
+
+std::string formatOffsets(ArrayRef<int32_t> offsets) {
+  std::string s = "[";
+  for (auto [i, o] : llvm::enumerate(offsets))
+    s += (i ? ", " : "") + std::to_string(o);
+  return s + "]";
 }
 
 // A tensor copied to a halo tile, for reads that a subview cannot express.
@@ -92,10 +109,22 @@ public:
       load->removeAttr(kSmemAttrName);
     }
     for (LoadSmemOp read : reads) {
-      if (auto offsets = subviewOffsets(read))
+      std::string why;
+      if (auto offsets = subviewOffsets(read, why)) {
+        read.emitRemark() << "load_smem: subview of the shared tile at "
+                          << formatOffsets(*offsets);
         lowerToSubview(read, *offsets);
-      else
+      } else if (read.getStrict()) {
+        read.emitError() << "load_smem(strict=True) cannot be a subview: "
+                         << why;
+        signalPassFailure();
+        return;
+      } else {
+        read.emitRemark() << "load_smem: falls back to a bounds-checked copy "
+                             "of the tensor, because "
+                          << why;
         lowerToTileWindow(read);
+      }
     }
   }
 
@@ -153,6 +182,9 @@ private:
       if (use.getOwner() != alloc.getOperation() &&
           !isa<LoadSmemOp>(use.getOwner()))
         uses.push_back(&use);
+    if (Operation *def = value.getDefiningOp(); def && !uses.empty())
+      def->emitRemark() << "use_smem: kept in shared memory, read back by "
+                        << uses.size() << " use(s)";
     for (OpOperand *use : uses) {
       OpBuilder b(use->getOwner());
       auto load = ttg::LocalLoadOp::create(b, use->getOwner()->getLoc(),

@@ -137,8 +137,10 @@ void init_triton_halo(py::module_ &&m) {
 
   m.def("create_load_smem",
         [](TritonOpBuilder &self, Type resultType, Value src,
-           std::vector<Value> offsets) -> Value {
-          return self.create<halo::LoadSmemOp>(resultType, src, offsets);
+           std::vector<Value> offsets, bool strict) -> Value {
+          return self.create<halo::LoadSmemOp>(
+              resultType, src, offsets,
+              strict ? self.getBuilder().getUnitAttr() : UnitAttr());
         });
 
   m.def("create_async_wait", [](TritonOpBuilder &self) {

@@ -2570,7 +2570,7 @@ def default_smem(_semantic=None):
 
 
 @builtin
-def load_smem(src, offsets, shape, _semantic=None) -> tensor:
+def load_smem(src, offsets, shape, strict=False, _semantic=None) -> tensor:
     """Read the sub-tile ``src[offsets : offsets + shape]`` through shared memory.
 
     ``src`` is placed in a shared-memory tile (once, however many sub-tiles
@@ -2579,7 +2579,10 @@ def load_smem(src, offsets, shape, _semantic=None) -> tensor:
     zero. ``shape`` must be a power of two in every dimension.
 
     With constant offsets that stay inside ``src``, the read is a subview of
-    the tile. Any other read falls back to a bounds-checked copy of ``src``.
+    the tile. Any other read falls back to a bounds-checked copy of ``src``,
+    which costs a second buffer; ``strict=True`` turns that fallback into a
+    compile error naming the reason. Set ``MLIR_ENABLE_DIAGNOSTICS=remarks`` to
+    see how each read was lowered.
     """
     src = _semantic.to_tensor(src)
     if not src.type.is_block():
@@ -2598,7 +2601,8 @@ def load_smem(src, offsets, shape, _semantic=None) -> tensor:
             off = _semantic.cast(off, int32)
         offs.append(off.handle)
     ret_ty = block_type(src.dtype, shape)
-    handle = ir.halo.create_load_smem(_semantic.builder, ret_ty.to_ir(_semantic.builder), src.handle, offs)
+    strict = bool(_unwrap_if_constexpr(strict))
+    handle = ir.halo.create_load_smem(_semantic.builder, ret_ty.to_ir(_semantic.builder), src.handle, offs, strict)
     return tensor(handle, ret_ty)
 
 

@@ -212,10 +212,12 @@ def Halo_LoadSmemOp : Halo_Op<"load_smem", [Pure]> {
     et al. (HiPCW 2025), rewrites this op into `ttg.memdesc_subslice` +
     `ttg.local_load`. Offsets may split any number of dimensions and need not
     be aligned. Offsets that are not constants, or that run past `src`, cannot
-    be a subview; those reads become a bounds-checked `halo.window` instead.
+    be a subview; those reads become a bounds-checked `halo.window` instead,
+    unless `strict` is set, which makes that a compile error. Either way the
+    pass emits a remark saying how the read was lowered and why.
   }];
 
-  let arguments = (ins TT_Tensor:$src, Variadic<I32>:$offsets);
+  let arguments = (ins TT_Tensor:$src, Variadic<I32>:$offsets, UnitAttr:$strict);
   let results = (outs TT_Tensor:$result);
 
   let assemblyFormat = [{
