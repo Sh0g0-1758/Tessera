@@ -566,6 +566,11 @@ unsigned getNumCTAs(Attribute layout) {
   return product<unsigned>(getCTAsPerCGA(layout));
 }
 
+bool isAffineSharedLayout(MemDescType ty) {
+  auto enc = dyn_cast<SwizzledSharedEncodingAttr>(ty.getEncoding());
+  return enc && enc.getMaxPhase() == 1 && getNumCTAs(enc) == 1;
+}
+
 static SmallVector<unsigned> orderPerDimImpl(const LinearLayout &ll,
                                              StringAttr dimName,
                                              ArrayRef<unsigned> defaultOrder) {

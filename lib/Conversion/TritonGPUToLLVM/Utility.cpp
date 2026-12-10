@@ -19,6 +19,7 @@
 #include "triton/Tools/LayoutUtils.h"
 #include "triton/Tools/LinearLayout.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/MathExtras.h"
 
 #include <functional>
@@ -659,7 +660,10 @@ materializeLocalAddrs(Location loc, triton::gpu::MemDescType memDescTy,
     //   (offset, CTA) = L⁻¹(coords) ⊕ L⁻¹(origin)
     // The physical bits can overlap. For example, the origin can flip the
     // low CTA bit, giving issuingCTA ^ 1 even for an identity CTA mapping.
-    offset = b.xor_(offset, affineOffset);
+    // An affine layout's subview may start anywhere: its origin adds.
+    offset = triton::gpu::isAffineSharedLayout(memDescTy)
+                 ? Value(b.add(offset, affineOffset))
+                 : Value(b.xor_(offset, affineOffset));
     if (blockId)
       blockId = b.xor_(blockId, affineBlockOffset);
 
@@ -995,6 +999,73 @@ lowerLdSt(Location loc, MLIRContext *ctx, LinearLayout cvt,
   return outVals;
 }
 
+// Value of an i32 computed from LLVM constants by integer arithmetic, as the
+// offset of a subview with constant offsets is.
+static std::optional<int64_t> evalConstantInt(Value v, int depth = 0) {
+  if (depth > 32)
+    return std::nullopt;
+  Operation *op = v.getDefiningOp();
+  if (!op)
+    return std::nullopt;
+  if (auto cst = dyn_cast<LLVM::ConstantOp>(op)) {
+    if (auto attr = dyn_cast<IntegerAttr>(cst.getValue()))
+      return attr.getValue().getSExtValue();
+    return std::nullopt;
+  }
+  // A shared memory descriptor's offsets, packed into its struct.
+  if (auto extract = dyn_cast<LLVM::ExtractValueOp>(op)) {
+    Value container = extract.getContainer();
+    while (auto insert = container.getDefiningOp<LLVM::InsertValueOp>()) {
+      if (insert.getPosition() == extract.getPosition())
+        return evalConstantInt(insert.getValue(), depth + 1);
+      container = insert.getContainer();
+    }
+    return std::nullopt;
+  }
+  if (op->getNumOperands() != 2)
+    return std::nullopt;
+  auto lhs = evalConstantInt(op->getOperand(0), depth + 1);
+  auto rhs = evalConstantInt(op->getOperand(1), depth + 1);
+  if (!lhs || !rhs)
+    return std::nullopt;
+  return llvm::TypeSwitch<Operation *, std::optional<int64_t>>(op)
+      .Case<LLVM::AddOp>([&](auto) { return *lhs + *rhs; })
+      .Case<LLVM::SubOp>([&](auto) { return *lhs - *rhs; })
+      .Case<LLVM::MulOp>([&](auto) { return *lhs * *rhs; })
+      .Case<LLVM::XOrOp>([&](auto) { return *lhs ^ *rhs; })
+      .Case<LLVM::OrOp>([&](auto) { return *lhs | *rhs; })
+      .Case<LLVM::AndOp>([&](auto) { return *lhs & *rhs; })
+      .Case<LLVM::ShlOp>([&](auto) { return *lhs << *rhs; })
+      .Case<LLVM::LShrOp>([&](auto) {
+        return static_cast<int64_t>(static_cast<uint64_t>(*lhs) >> *rhs);
+      })
+      .Default([](auto) -> std::optional<int64_t> { return std::nullopt; });
+}
+
+std::optional<int64_t> unalignedAffineOrigin(triton::gpu::MemDescType ty,
+                                             Value affineOffset) {
+  if (!triton::gpu::isAffineSharedLayout(ty) ||
+      ty.getShape() == ty.getAllocShape())
+    return std::nullopt;
+  auto origin = evalConstantInt(affineOffset);
+  if (!origin || *origin == 0)
+    return std::nullopt;
+  // The offsets inside the view: coordinate d times its stride in the
+  // allocation, each a range of bits since every size is a power of two.
+  ArrayRef<int64_t> shape = ty.getShape();
+  ArrayRef<int64_t> allocShape = ty.getAllocShape().take_back(shape.size());
+  SmallVector<unsigned> order = triton::gpu::getOrder(ty);
+  int64_t stride = 1;
+  int64_t viewBits = 0;
+  for (unsigned d : order) {
+    viewBits |= (shape[d] - 1) * stride;
+    stride *= allocShape[d];
+  }
+  if ((*origin & viewBits) == 0)
+    return std::nullopt; // Disjoint bits: XOR and addition agree.
+  return origin;
+}
+
 SmallVector<Value>
 lowerLocalLdSt(Location loc, MLIRContext *ctx,
                LinearLayout cvt, // Map from registers to offset[, partition]
@@ -1040,6 +1111,28 @@ lowerLocalLdSt(Location loc, MLIRContext *ctx,
   // For partitioned tensors, this returns all bases (one per partition).
   SmallVector<Value> smemBases(smemObj.getBases().begin(),
                                smemObj.getBases().end());
+  // A subview of an affine layout may start anywhere (see
+  // isAffineSharedLayout). lowerLdSt combines origin and coordinates by XOR,
+  // which is exact only while their bits are disjoint. When they are not, add
+  // the origin instead, and vectorize no wider than the origin's alignment.
+  // Every other subview lowers exactly as before.
+  if (auto origin = unalignedAffineOrigin(srcTy, affineOffset);
+      origin && smemBases.size() == 1) {
+    int64_t p = *origin;
+    if (auto padded = dyn_cast<triton::gpu::PaddedSharedEncodingAttr>(
+            srcTy.getEncoding())) {
+      // lowerLdSt pads the origin on its own and adds it.
+      p += (p / padded.getIntervals()[0]) * padded.getPaddings()[0];
+    } else {
+      auto b = TritonLLVMOpBuilder(loc, rewriter);
+      smemBases[0] =
+          b.gep(smemBases[0].getType(), llvmElemTy, smemBases[0], affineOffset);
+      affineOffset = b.i32_val(0);
+    }
+    int alignment = static_cast<int>(std::min<int64_t>(p & -p, 1 << 20));
+    maybeMaxVecElems =
+        std::min(maybeMaxVecElems.value_or(alignment), alignment);
+  }
   auto [laneId, warpId] = getLaneAndWarpId(rewriter, loc);
   return lowerLdSt(loc, ctx, cvt, valsArray, llvmElemTy, smemBases,
                    paddingShifts, affineOffset, maskSpanAffineOffset,

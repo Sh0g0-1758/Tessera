@@ -199,4 +199,30 @@ def Halo_StoreOp : Halo_TileOp<"store", [AttrSizedOperandSegments]> {
   let hasVerifier = 1;
 }
 
+def Halo_LoadSmemOp : Halo_Op<"load_smem", [Pure]> {
+  let summary = "read a sub-tile of a tensor through shared memory";
+
+  let description = [{
+    Source-level form of `tl.load_smem(src, offsets, shape)`:
+
+      result[i] = src[offsets + i]    (0 where offsets + i is out of bounds)
+
+    `halo-materialize-smem` writes `src` to shared memory once with
+    `ttg.local_alloc` (however many `load_smem` ops read it) and, as in Goel
+    et al. (HiPCW 2025), rewrites this op into `ttg.memdesc_subslice` +
+    `ttg.local_load`. Offsets may split any number of dimensions and need not
+    be aligned. Offsets that are not constants, or that run past `src`, cannot
+    be a subview; those reads become a bounds-checked `halo.window` instead.
+  }];
+
+  let arguments = (ins TT_Tensor:$src, Variadic<I32>:$offsets);
+  let results = (outs TT_Tensor:$result);
+
+  let assemblyFormat = [{
+    $src `[` $offsets `]` attr-dict `:` type($src) `->` type($result)
+  }];
+
+  let hasVerifier = 1;
+}
+
 #endif // HALO_OPS

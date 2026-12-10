@@ -1,6 +1,7 @@
 add_triton_library(HaloTransforms
   AssignVectorWidth.cpp
   FoldWindowLayouts.cpp
+  MaterializeSmem.cpp
 
   DEPENDS
   HaloTransformsIncGen

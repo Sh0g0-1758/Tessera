@@ -1,4 +1,5 @@
-// Python bindings for the halo dialect: builders used by `triton.language.halo`.
+// Python bindings for the halo dialect: builders used by `triton.language.halo`
+// and by the `tl.use_smem` / `tl.load_smem` source hints.
 
 #include "ir.h"
 
@@ -134,6 +135,12 @@ void init_triton_halo(py::module_ &&m) {
       py::arg("dstOffset").none(), py::arg("shape"), py::arg("pitches"),
       py::arg("masked"));
 
+  m.def("create_load_smem",
+        [](TritonOpBuilder &self, Type resultType, Value src,
+           std::vector<Value> offsets) -> Value {
+          return self.create<halo::LoadSmemOp>(resultType, src, offsets);
+        });
+
   m.def("create_async_wait", [](TritonOpBuilder &self) {
     self.create<ttg::AsyncWaitOp>(ValueRange(), 0);
   });
@@ -142,4 +149,9 @@ void init_triton_halo(py::module_ &&m) {
         [](TritonOpBuilder &self, Value barrier, int count) {
           self.create<mlir::triton::nvidia_gpu::InitBarrierOp>(barrier, count);
         });
+
+  m.def("mark_smem", [](TritonOpBuilder &self, Value value) {
+    if (Operation *def = value.getDefiningOp())
+      def->setAttr(halo::kSmemAttrName, UnitAttr::get(self.getContext()));
+  });
 }

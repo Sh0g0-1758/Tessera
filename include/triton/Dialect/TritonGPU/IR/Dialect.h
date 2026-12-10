@@ -348,6 +348,15 @@ int64_t getAllocationElems(Attribute layout, ArrayRef<int64_t> shape,
 
 unsigned getNumCTAs(Attribute layout);
 
+// Whether shared-memory addresses of `ty` are an affine function of its logical
+// coordinates: an unswizzled single-CTA layout. A subview of such a buffer may
+// start at any offset, since its origin and the coordinates inside it combine
+// by addition. Swizzled layouts combine them by XOR, which is only exact when
+// the origin is aligned to the view's shape. The verifier accepts unaligned
+// subviews only of a ttg.local_alloc, whose offset is a constant, so that the
+// lowering can tell them apart (see unalignedAffineOrigin).
+bool isAffineSharedLayout(MemDescType ty);
+
 // Returns the MMAv2 warp distribution for a matrix tile. This does not apply
 // dot-chain policy and may oversubscribe tiles with fewer instruction
 // repetitions than warps.

@@ -1280,6 +1280,14 @@ OpFoldResult MemDescSubsliceOp::fold(FoldAdaptor adaptor) {
   return {};
 }
 
+// Whether `desc` is a ttg.local_alloc or a chain of subslices of one, so that
+// its offset is known at compile time (see isAffineSharedLayout).
+static bool isViewOfLocalAlloc(Value desc) {
+  while (auto subslice = desc.getDefiningOp<MemDescSubsliceOp>())
+    desc = subslice.getSrc();
+  return desc.getDefiningOp<LocalAllocOp>() != nullptr;
+}
+
 LogicalResult MemDescSubsliceOp::verify() {
   auto srcTy = getSrc().getType();
   auto dstTy = getType();
@@ -1334,7 +1342,8 @@ LogicalResult MemDescSubsliceOp::verify() {
           offset > srcTy.getDimSize(dim) - dstTy.getDimSize(dim)) {
         return emitError("The split offset may not exceed the source shape");
       }
-      if (dim >= prefixRank && (offset & (dstTy.getDimSize(dim) - 1))) {
+      if (dim >= prefixRank && (offset & (dstTy.getDimSize(dim) - 1)) &&
+          !(isAffineSharedLayout(srcTy) && isViewOfLocalAlloc(getSrc()))) {
         return emitError("The split offset may not touch the tile");
       }
     }

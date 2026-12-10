@@ -2552,6 +2552,57 @@ def advance(base, offsets, _semantic=None):
 
 
 @builtin
+def use_smem(_semantic=None):
+    """Begin a shared-memory region.
+
+    Tensors loaded with :func:`load` until the matching :func:`default_smem`
+    are kept in shared memory: each is written to a tile once, and every later
+    use reads it back from there. Combine with :func:`load_smem` to read
+    overlapping sub-tiles without touching global memory again.
+    """
+    _semantic._smem_region = True
+
+
+@builtin
+def default_smem(_semantic=None):
+    """End a shared-memory region started by :func:`use_smem`."""
+    _semantic._smem_region = False
+
+
+@builtin
+def load_smem(src, offsets, shape, _semantic=None) -> tensor:
+    """Read the sub-tile ``src[offsets : offsets + shape]`` through shared memory.
+
+    ``src`` is placed in a shared-memory tile (once, however many sub-tiles
+    are read from it) and the result is read from that tile. Offsets may be
+    dynamic and need not be aligned; elements past the end of ``src`` read as
+    zero. ``shape`` must be a power of two in every dimension.
+
+    With constant offsets that stay inside ``src``, the read is a subview of
+    the tile. Any other read falls back to a bounds-checked copy of ``src``.
+    """
+    src = _semantic.to_tensor(src)
+    if not src.type.is_block():
+        raise ValueError("load_smem reads from a block tensor")
+    shape = [_unwrap_if_constexpr(s) for s in _unwrap_if_constexpr(shape)]
+    offsets = _unwrap_if_constexpr(offsets)
+    if len(shape) != len(src.shape) or len(offsets) != len(src.shape):
+        raise ValueError(f"load_smem needs one offset and one extent per dimension of {src.type}")
+    for s in shape:
+        if not isinstance(s, int) or s <= 0 or s & (s - 1):
+            raise ValueError(f"load_smem shapes must be powers of two, got {shape}")
+    offs = []
+    for off in offsets:
+        off = _semantic.to_tensor(_unwrap_if_constexpr(off))
+        if off.dtype != int32:
+            off = _semantic.cast(off, int32)
+        offs.append(off.handle)
+    ret_ty = block_type(src.dtype, shape)
+    handle = ir.halo.create_load_smem(_semantic.builder, ret_ty.to_ir(_semantic.builder), src.handle, offs)
+    return tensor(handle, ret_ty)
+
+
+@builtin
 def make_tensor_descriptor(
     base: tensor,
     shape: List[tensor],

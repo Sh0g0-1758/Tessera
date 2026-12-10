@@ -1121,6 +1121,8 @@ class TritonSemantic(Generic[TensorTy]):
             ret = self.make_tensor(
                 self.builder.create_masked_load(ptr.handle, mask.handle, other.handle if other else None, cache_policy,
                                                 is_volatile), dst_ty)
+        if getattr(self, "_smem_region", False) and ret.type.is_block():
+            ir.halo.mark_smem(self.builder, ret.handle)
         if is_bool:
             ret = self.cast(ret, tl.int1)
         return ret

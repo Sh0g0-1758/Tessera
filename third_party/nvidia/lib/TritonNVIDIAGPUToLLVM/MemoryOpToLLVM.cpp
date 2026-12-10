@@ -98,6 +98,14 @@ LogicalResult lowerLdStMatrix(
   if (isa<PaddedSharedEncodingAttr>(memDescType.getEncoding())) {
     return failure();
   }
+  // A subview of an affine layout may start at an unaligned origin, which the
+  // XOR addressing below cannot express; the generic path handles it.
+  if (isAffineSharedLayout(memDescType) &&
+      memDescType.getShape() != memDescType.getAllocShape() &&
+      unalignedAffineOrigin(
+          memDescType,
+          smemObj.getShmemOffsetAndBlock(loc, rewriter, memDescType).first))
+    return failure();
   auto masks = getSharedSubviewMasks(memDescType);
   if (masks.block)
     return failure();

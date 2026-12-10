@@ -728,6 +728,13 @@ lowerLdSt(Location loc, MLIRContext *ctx, LinearLayout cvt,
           LowerLdStCallback lowerInst);
 
 // Lower local_load/local_store via ld.shared/st.shared
+// The origin of a subview of an affine shared layout (see
+// triton::gpu::isAffineSharedLayout) when it is a constant whose bits overlap
+// those of the offsets inside the view. Such an origin must be added to the
+// offsets, not XORed with them as the lowering otherwise does.
+std::optional<int64_t> unalignedAffineOrigin(triton::gpu::MemDescType ty,
+                                             Value affineOffset);
+
 SmallVector<Value>
 lowerLocalLdSt(Location loc, MLIRContext *ctx,
                LinearLayout cvt,          // Map from registers to offset

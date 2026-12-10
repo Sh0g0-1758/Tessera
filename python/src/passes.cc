@@ -182,6 +182,7 @@ void init_gluon_passes(py::module_ &m) {
 void init_halo_passes(py::module_ &m) {
   using namespace mlir;
   namespace halo = mlir::triton::halo;
+  ADD_PASS_WRAPPER_0("add_materialize_smem", halo::createHaloMaterializeSmem);
   ADD_PASS_WRAPPER_0("add_assign_vector_width",
                      halo::createHaloAssignVectorWidth);
   ADD_PASS_WRAPPER_0("add_fold_window_layouts",

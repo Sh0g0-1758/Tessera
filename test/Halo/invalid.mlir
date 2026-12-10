@@ -37,3 +37,16 @@ module attributes {"ttg.num-ctas" = 1 : i32, "ttg.num-warps" = 4 : i32, ttg.targ
   }
 }
 
+// -----
+
+// An unaligned subview of an unswizzled buffer is accepted only when the buffer is a ttg.local_alloc, whose offset is a
+// constant; a function argument may itself be a view at an unknown offset.
+#shared = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [0]}>
+#smem = #ttg.shared_memory
+module attributes {"ttg.num-ctas" = 1 : i32, "ttg.num-warps" = 4 : i32} {
+  tt.func @unaligned_subview_of_argument(%src: !ttg.memdesc<512xf32, #shared, #smem>) {
+    // expected-error @+1 {{The split offset may not touch the tile}}
+    %view = ttg.memdesc_subslice %src[2] : !ttg.memdesc<512xf32, #shared, #smem> -> !ttg.memdesc<128xf32, #shared, #smem, 512>
+    tt.return
+  }
+}

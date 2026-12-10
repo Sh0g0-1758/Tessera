@@ -316,7 +316,8 @@ class CUDABackend(BaseBackend):
         passes.ttir.add_convert_to_ttgpuir(pm, f"cuda:{capability}", opt.num_warps, 32, opt.num_ctas)
         if opt.clc:
             nvidia.passes.ttnvgpuir.add_to_clc(pm)
-        # Pick the copy width of each tile load.
+        # Shared-memory hints (tl.use_smem / tl.load_smem) become local_alloc / memdesc_subslice / local_load.
+        passes.halo.add_materialize_smem(pm)
         passes.halo.add_assign_vector_width(pm)
         # optimize TTGIR
         passes.ttgpuir.add_coalesce(pm)

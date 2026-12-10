@@ -12,6 +12,10 @@
 
 namespace mlir::triton::halo {
 
+/// Discardable attribute that `tl.use_smem()` puts on loads issued inside a
+/// shared-memory region. `halo-materialize-smem` keeps such values in a tile.
+constexpr llvm::StringLiteral kSmemAttrName = "halo.smem";
+
 /// Bytes every tile buffer reserves past its footprint, so that aligned vector
 /// reads of a shifted window may run past the end of the last row.
 constexpr int64_t kTileSlackBytes = 64;

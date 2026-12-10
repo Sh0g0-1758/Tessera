@@ -177,3 +177,15 @@ LogicalResult halo::StoreOp::verify() {
     return emitOpError("value and tile element types differ");
   return success();
 }
+
+LogicalResult halo::LoadSmemOp::verify() {
+  auto srcTy = cast<RankedTensorType>(getSrc().getType());
+  auto resTy = cast<RankedTensorType>(getType());
+  if (srcTy.getRank() != resTy.getRank())
+    return emitOpError("result must have the rank of the source");
+  if (getOffsets().size() != static_cast<size_t>(srcTy.getRank()))
+    return emitOpError("expected one offset per dimension");
+  if (srcTy.getElementType() != resTy.getElementType())
+    return emitOpError("result and source element types differ");
+  return success();
+}

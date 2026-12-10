@@ -723,8 +723,8 @@ public:
     patterns.insert<GenericOpPattern<ub::PoisonOp>>(typeConverter, context);
     patterns.insert<
         GenericOpPattern<halo::LoadOp>, GenericOpPattern<halo::TMALoadOp>,
-        GenericOpPattern<halo::WindowOp>, GenericOpPattern<halo::StoreOp>>(
-        typeConverter, context);
+        GenericOpPattern<halo::WindowOp>, GenericOpPattern<halo::StoreOp>,
+        GenericOpPattern<halo::LoadSmemOp>>(typeConverter, context);
 
     Builder b(&getContext());
     mod->setAttr(AttrNumWarpsName, b.getI32IntegerAttr(numWarps));
