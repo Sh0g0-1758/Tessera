@@ -1,0 +1,64 @@
+name: Tessera
+
+# Upstream's integration tests need Triton's self-hosted GPU runners, which a fork does not have. This workflow checks
+# everything that runs without a GPU: the build, and the full lit suite (upstream's tests and test/Halo). The GPU tests
+# in python/triton_halo/tests need a CUDA device and are run locally.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-lit:
+    name: Build and lit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      MAX_JOBS: 4
+      TRITON_BUILD_WITH_CCACHE: "true"
+      TRITON_BUILD_WITH_CLANG_LLD: "true"
+      NINJA_STATUS: "[%f/%t, %es elapsed] "
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache ninja-build clang lld
+
+      - name: Cache LLVM, NVIDIA toolchain and ccache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.triton/llvm
+            ~/.triton/nvidia
+            ~/.triton/json
+            ~/.ccache
+          key: tessera-${{ runner.os }}-${{ hashFiles('cmake/*.txt', 'cmake/*.json') }}-${{ github.sha }}
+          restore-keys: |
+            tessera-${{ runner.os }}-${{ hashFiles('cmake/*.txt', 'cmake/*.json') }}-
+
+      - name: Build Triton
+        run: |
+          python -m pip install --upgrade pip
+          make dev-install
+
+      - name: Lit tests
+        run: make test-lit
