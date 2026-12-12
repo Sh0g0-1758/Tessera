@@ -125,6 +125,17 @@ th.conv1d(x, w, stride=2)
 Every operator also takes `impl="triton"`, which runs the same algorithm in
 stock Triton. The benchmarks use it as the baseline.
 
+## Sequence models
+
+`triton_halo.sequence` holds the temporal building blocks of non-transformer sequence models, over
+`[batch, channels, time]` tensors. They are written with the paper's hints rather than `tl.halo` tiles:
+`causal_conv1d` (Mamba's short convolution, TCN layers, with dilation and a fused activation), `rolling_max` /
+`rolling_min`, and `gated_tcn_block`, a fused WaveNet-style residual block built on `tl.dot`. Each loads a
+`[channels, time + history]` tile once and reads every tap as a 2-D `tl.load_smem` view at an unaligned offset.
+Results against stock Triton, eager PyTorch and `torch.compile` are in
+[`bench/results/sequence_NVIDIA_GeForce_RTX_5050_Laptop_GPU.md`](bench/results/sequence_NVIDIA_GeForce_RTX_5050_Laptop_GPU.md)
+(`python bench/sequence.py`).
+
 ## Benchmarks
 
 `python bench/run.py` measures every operator against stock Triton and PyTorch
